@@ -1,0 +1,1544 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FilmVerse — Interactive Thriller</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --cyan: #00f2fe;
+        --crimson: #ff007f;
+        --ink: #07070a;
+        --ink2: #0c0c12;
+      }
+
+      html,
+      body {
+        height: 100%;
+        background: radial-gradient(1200px 600px at 25% 15%, #10101b 0%, #050507 55%, #020203 100%);
+      }
+
+      body {
+        font-family: "IBM Plex Sans", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      }
+
+      .font-display {
+        font-family: "Cinzel", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+        letter-spacing: 0.08em;
+      }
+
+      .grain {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.17;
+        mix-blend-mode: overlay;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+        background-size: 200px 200px;
+      }
+
+      .glow-cyan {
+        box-shadow: 0 0 0 1px rgba(0, 242, 254, 0.18), 0 0 32px rgba(0, 242, 254, 0.12);
+      }
+
+      .glow-crimson {
+        box-shadow: 0 0 0 1px rgba(255, 0, 127, 0.22), 0 0 32px rgba(255, 0, 127, 0.12);
+      }
+
+      .scanlines {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.22;
+        background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, rgba(0, 0, 0, 0) 3px, rgba(0, 0, 0, 0) 5px);
+      }
+
+      .fade {
+        transition: opacity 260ms ease, transform 260ms ease, filter 260ms ease;
+      }
+
+      .map-node {
+        transition: transform 220ms ease, opacity 220ms ease, filter 220ms ease;
+        transform-origin: center;
+      }
+
+      .map-node--unvisited {
+        opacity: 0.35;
+        filter: saturate(0.6);
+      }
+
+      .map-node--visited {
+        opacity: 0.92;
+        filter: drop-shadow(0 0 10px rgba(0, 242, 254, 0.35));
+      }
+
+      @keyframes pulseCrimson {
+        0% {
+          transform: scale(1);
+          filter: drop-shadow(0 0 8px rgba(255, 0, 127, 0.4));
+        }
+        60% {
+          transform: scale(1.12);
+          filter: drop-shadow(0 0 18px rgba(255, 0, 127, 0.55));
+        }
+        100% {
+          transform: scale(1);
+          filter: drop-shadow(0 0 8px rgba(255, 0, 127, 0.4));
+        }
+      }
+
+      .map-node--active {
+        opacity: 1;
+        animation: pulseCrimson 1.15s ease-in-out infinite;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .fade,
+        .map-node {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              cyanGlow: "var(--cyan)",
+              crimsonGlow: "var(--crimson)",
+              ink: "var(--ink)",
+              ink2: "var(--ink2)"
+            }
+          }
+        }
+      };
+    </script>
+  </head>
+  <body class="text-slate-100 antialiased">
+    <div class="grain"></div>
+
+    <div class="mx-auto w-full max-w-[1400px] px-4 py-6">
+      <header class="mb-5 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div class="font-display text-xs text-slate-400">INTERACTIVE WEB SERIES</div>
+          <h1 class="font-display text-2xl tracking-[0.18em] text-slate-100 md:text-3xl">
+            FILMVERSE
+          </h1>
+        </div>
+        <div class="flex items-center gap-3 text-xs text-slate-400">
+          <div class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
+            State: <span id="uiState" class="text-slate-200">INIT_LOAD</span>
+          </div>
+          <div class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
+            Node: <span id="uiNode" class="text-slate-200">root</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="grid grid-cols-12 gap-4">
+        <section class="col-span-12 lg:col-span-8">
+          <div class="relative overflow-hidden rounded-2xl border border-white/10 bg-ink2/60 shadow-[0_40px_120px_rgba(0,0,0,0.55)]">
+            <div class="absolute inset-0 bg-gradient-to-br from-white/7 via-transparent to-transparent"></div>
+
+            <div id="loadingPane" class="relative p-6">
+              <div class="mb-4 flex items-center justify-between">
+                <div class="h-3 w-36 rounded bg-white/10"></div>
+                <div class="h-3 w-20 rounded bg-white/10"></div>
+              </div>
+              <div class="aspect-video w-full animate-pulse rounded-xl bg-white/5"></div>
+              <div class="mt-4 h-3 w-72 rounded bg-white/10"></div>
+              <div class="mt-2 h-3 w-56 rounded bg-white/10"></div>
+              <div class="mt-6 flex gap-3">
+                <div class="h-10 w-48 rounded-xl bg-white/10"></div>
+                <div class="h-10 w-56 rounded-xl bg-white/10"></div>
+              </div>
+            </div>
+
+            <div id="playerPane" class="relative hidden">
+              <div class="relative">
+                <video
+                  id="mainVideo"
+                  class="fade aspect-video w-full bg-black object-cover opacity-100"
+                  playsinline
+                  preload="auto"
+                ></video>
+                <div class="scanlines"></div>
+
+                <div class="pointer-events-none absolute inset-x-0 bottom-0 p-5">
+                  <div class="rounded-2xl border border-white/10 bg-black/35 px-4 py-3 backdrop-blur">
+                    <div id="nodeTitle" class="font-display text-sm text-slate-200"></div>
+                    <div class="mt-0.5 flex items-center justify-between gap-3">
+                      <div id="nodeSubtitle" class="text-xs text-slate-400">
+                        Choose wisely — the timeline remembers.
+                      </div>
+                      <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                        <div class="h-1.5 w-1.5 rounded-full bg-cyanGlow/60"></div>
+                        <span id="preloadStatus">Preloading branches…</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  id="choiceOverlay"
+                  class="fade pointer-events-none absolute inset-0 flex items-center justify-center bg-black/65 opacity-0 backdrop-blur-sm"
+                >
+                  <div class="w-[min(680px,92%)] rounded-2xl border border-white/10 bg-ink/85 p-6 glow-crimson">
+                    <div class="flex items-start justify-between gap-4">
+                      <div>
+                        <div class="font-display text-xs text-slate-400">DECISION WINDOW</div>
+                        <div class="mt-1 font-display text-lg text-slate-100">What do you do?</div>
+                        <div class="mt-2 text-sm leading-relaxed text-slate-300">
+                          The feed fractures in <span id="countdownSeconds" class="text-crimsonGlow">8</span>s.
+                        </div>
+                      </div>
+                      <div class="rounded-xl border border-white/10 bg-white/5 px-3 py-2">
+                        <div class="text-[11px] text-slate-400">Auto-pick</div>
+                        <div id="countdownBarLabel" class="font-display text-sm text-slate-100">A</div>
+                      </div>
+                    </div>
+
+                    <div class="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <button
+                        id="choiceA"
+                        class="pointer-events-auto group rounded-2xl border border-cyanGlow/25 bg-gradient-to-br from-cyanGlow/12 via-white/5 to-transparent px-5 py-4 text-left glow-cyan"
+                      >
+                        <div class="flex items-center justify-between gap-3">
+                          <div class="font-display text-sm text-slate-100">A</div>
+                          <div class="h-2 w-2 rounded-full bg-cyanGlow/70 opacity-60 transition-opacity group-hover:opacity-100"></div>
+                        </div>
+                        <div id="choiceAText" class="mt-2 text-sm text-slate-200"></div>
+                        <div class="mt-2 text-xs text-slate-400">Enter the digital grid.</div>
+                      </button>
+                      <button
+                        id="choiceB"
+                        class="pointer-events-auto group rounded-2xl border border-crimsonGlow/25 bg-gradient-to-br from-crimsonGlow/14 via-white/5 to-transparent px-5 py-4 text-left glow-crimson"
+                      >
+                        <div class="flex items-center justify-between gap-3">
+                          <div class="font-display text-sm text-slate-100">B</div>
+                          <div class="h-2 w-2 rounded-full bg-crimsonGlow/70 opacity-60 transition-opacity group-hover:opacity-100"></div>
+                        </div>
+                        <div id="choiceBText" class="mt-2 text-sm text-slate-200"></div>
+                        <div class="mt-2 text-xs text-slate-400">Run before it sees you.</div>
+                      </button>
+                    </div>
+
+                    <div class="mt-4">
+                      <div class="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          id="countdownBar"
+                          class="h-full w-full rounded-full bg-gradient-to-r from-crimsonGlow/85 via-crimsonGlow/60 to-crimsonGlow/25"
+                        ></div>
+                      </div>
+                      <div class="mt-2 text-[11px] text-slate-500">
+                        Tip: Press <span class="text-slate-300">1</span> or <span class="text-slate-300">2</span>.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="endOverlay" class="fade absolute inset-0 hidden items-center justify-center bg-black/70 backdrop-blur-sm">
+                  <div class="w-[min(760px,92%)] rounded-2xl border border-white/10 bg-ink/85 p-6 glow-cyan">
+                    <div class="font-display text-xs text-slate-400">END NODE REACHED</div>
+                    <div class="mt-1 font-display text-xl text-slate-100">Remix the Story</div>
+                    <div class="mt-2 text-sm leading-relaxed text-slate-300">
+                      Compare timelines side-by-side, then cast a community vote. Your next replay can
+                      evolve the map.
+                    </div>
+                    <div class="mt-5 flex flex-wrap gap-3">
+                      <button
+                        id="btnReplayRoot"
+                        class="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 hover:bg-white/10"
+                      >
+                        Replay Cold Open
+                      </button>
+                      <button
+                        id="btnOpenRemix"
+                        class="rounded-xl border border-cyanGlow/25 bg-cyanGlow/10 px-4 py-2 text-sm text-slate-100 glow-cyan hover:bg-cyanGlow/15"
+                      >
+                        Open Remix Mode
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <section id="remixSection" class="mt-4 hidden overflow-hidden rounded-2xl border border-white/10 bg-ink2/60">
+            <div class="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 px-5 py-4">
+              <div>
+                <div class="font-display text-xs text-slate-400">REMIX MODE</div>
+                <div class="font-display text-lg text-slate-100">Side-by-side timelines</div>
+              </div>
+              <button
+                id="btnCloseRemix"
+                class="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 hover:bg-white/10"
+              >
+                Close
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 p-5 lg:grid-cols-2">
+              <div class="rounded-2xl border border-white/10 bg-black/30 p-4">
+                <div class="flex items-center justify-between gap-3">
+                  <div class="font-display text-xs text-slate-400">LEFT</div>
+                  <select
+                    id="remixLeftSelect"
+                    class="rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-sm text-slate-200 outline-none"
+                  ></select>
+                </div>
+                <video id="remixLeftVideo" class="mt-3 aspect-video w-full rounded-xl bg-black object-cover" controls playsinline preload="metadata"></video>
+              </div>
+
+              <div class="rounded-2xl border border-white/10 bg-black/30 p-4">
+                <div class="flex items-center justify-between gap-3">
+                  <div class="font-display text-xs text-slate-400">RIGHT</div>
+                  <select
+                    id="remixRightSelect"
+                    class="rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-sm text-slate-200 outline-none"
+                  ></select>
+                </div>
+                <video id="remixRightVideo" class="mt-3 aspect-video w-full rounded-xl bg-black object-cover" controls playsinline preload="metadata"></video>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <aside class="col-span-12 lg:col-span-4">
+          <div class="space-y-4">
+            <section class="overflow-hidden rounded-2xl border border-white/10 bg-ink2/60">
+              <div class="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+                <div>
+                  <div class="font-display text-xs text-slate-400">STORY MAP</div>
+                  <div class="font-display text-lg text-slate-100">Progress</div>
+                </div>
+                <div id="mapLegend" class="text-[11px] text-slate-500">Unvisited / Visited / Active</div>
+              </div>
+              <div class="p-5">
+                <svg id="mapSvg" viewBox="0 0 420 240" class="w-full">
+                  <defs>
+                    <linearGradient id="edgeGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stop-color="rgba(0,242,254,0.55)" />
+                      <stop offset="1" stop-color="rgba(255,0,127,0.45)" />
+                    </linearGradient>
+                  </defs>
+                  <g id="mapEdges"></g>
+                  <g id="mapNodes"></g>
+                </svg>
+                <div class="mt-4 rounded-xl border border-white/10 bg-black/25 px-4 py-3">
+                  <div class="text-xs text-slate-400">Decision Path</div>
+                  <div id="pathLog" class="mt-1 text-sm text-slate-200"></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="overflow-hidden rounded-2xl border border-white/10 bg-ink2/60">
+              <div class="border-b border-white/10 px-5 py-4">
+                <div class="font-display text-xs text-slate-400">PIXVERSE GENERATOR</div>
+                <div class="font-display text-lg text-slate-100">Generate Clip</div>
+                <div class="mt-1 text-xs text-slate-400">
+                  Requires PixVerse CLI login + local service running on <span class="text-slate-200">localhost</span>.
+                </div>
+              </div>
+              <div class="p-5">
+                <div class="grid grid-cols-2 gap-3">
+                  <label class="col-span-1">
+                    <div class="text-[11px] text-slate-400">Node</div>
+                    <select
+                      id="genNodeSelect"
+                      class="mt-1 w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-slate-200 outline-none"
+                    ></select>
+                  </label>
+                  <label class="col-span-1">
+                    <div class="text-[11px] text-slate-400">Mode</div>
+                    <select
+                      id="genModeSelect"
+                      class="mt-1 w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-slate-200 outline-none"
+                    >
+                      <option value="append">Append</option>
+                      <option value="replace">Replace</option>
+                    </select>
+                  </label>
+                  <label class="col-span-2">
+                    <div class="text-[11px] text-slate-400">Segment Index (replace)</div>
+                    <select
+                      id="genSegmentIndex"
+                      class="mt-1 w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-slate-200 outline-none"
+                    ></select>
+                  </label>
+                  <label class="col-span-1">
+                    <div class="text-[11px] text-slate-400">Aspect</div>
+                    <select
+                      id="genAspectSelect"
+                      class="mt-1 w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-slate-200 outline-none"
+                    >
+                      <option>16:9</option>
+                      <option>4:3</option>
+                      <option>1:1</option>
+                      <option>3:4</option>
+                      <option>9:16</option>
+                      <option>21:9</option>
+                      <option>3:2</option>
+                      <option>2:3</option>
+                    </select>
+                  </label>
+                  <label class="col-span-1">
+                    <div class="text-[11px] text-slate-400">Duration</div>
+                    <select
+                      id="genDurationSelect"
+                      class="mt-1 w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-slate-200 outline-none"
+                    ></select>
+                  </label>
+                  <label class="col-span-1">
+                    <div class="text-[11px] text-slate-400">Quality</div>
+                    <select
+                      id="genQualitySelect"
+                      class="mt-1 w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-slate-200 outline-none"
+                    >
+                      <option>720p</option>
+                      <option>1080p</option>
+                      <option>540p</option>
+                      <option>360p</option>
+                    </select>
+                  </label>
+                  <label class="col-span-1">
+                    <div class="text-[11px] text-slate-400">Service</div>
+                    <input
+                      id="genServiceUrl"
+                      class="mt-1 w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-slate-200 outline-none"
+                      value="http://localhost:5174"
+                    />
+                  </label>
+                </div>
+
+                <label class="mt-3 block">
+                  <div class="text-[11px] text-slate-400">Prompt</div>
+                  <textarea
+                    id="genPrompt"
+                    rows="5"
+                    class="mt-1 w-full resize-none rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-slate-200 outline-none"
+                    placeholder="Type your thriller prompt…"
+                  ></textarea>
+                </label>
+
+                <div class="mt-3 flex items-center gap-3">
+                  <button
+                    id="genBtn"
+                    class="flex-1 rounded-xl border border-cyanGlow/25 bg-cyanGlow/10 px-4 py-2 text-sm text-slate-100 glow-cyan hover:bg-cyanGlow/15"
+                  >
+                    Generate
+                  </button>
+                  <button
+                    id="genAttachPlayBtn"
+                    class="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 hover:bg-white/10"
+                  >
+                    Attach & Play
+                  </button>
+                </div>
+
+                <button
+                  id="genResetBtn"
+                  class="mt-3 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 hover:bg-white/10"
+                >
+                  Reset Demo
+                </button>
+
+                <div id="genStatus" class="mt-2 text-[11px] leading-relaxed text-slate-500">Idle.</div>
+              </div>
+            </section>
+
+            <section class="overflow-hidden rounded-2xl border border-white/10 bg-ink2/60">
+              <div class="border-b border-white/10 px-5 py-4">
+                <div class="font-display text-xs text-slate-400">COMMUNITY VOTE</div>
+                <div class="font-display text-lg text-slate-100">Episode 2</div>
+                <div class="mt-1 text-xs text-slate-400">
+                  Live poll: <span class="text-slate-200">A</span> vs <span class="text-slate-200">B</span>
+                </div>
+              </div>
+              <div class="p-5">
+                <div class="grid grid-cols-1 gap-3">
+                  <button
+                    id="voteBtnA"
+                    class="rounded-xl border border-cyanGlow/25 bg-cyanGlow/10 px-4 py-3 text-left text-sm text-slate-100 glow-cyan hover:bg-cyanGlow/15"
+                  >
+                    A: Go deeper into the digital grid
+                  </button>
+                  <button
+                    id="voteBtnB"
+                    class="rounded-xl border border-crimsonGlow/25 bg-crimsonGlow/10 px-4 py-3 text-left text-sm text-slate-100 glow-crimson hover:bg-crimsonGlow/15"
+                  >
+                    B: Flee to the countryside
+                  </button>
+                </div>
+
+                <div class="mt-5 rounded-xl border border-white/10 bg-black/25 p-4">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="text-xs text-slate-400">Live Tally</div>
+                    <div id="voteMode" class="text-[11px] text-slate-500">Mock mode</div>
+                  </div>
+                  <svg id="voteChart" viewBox="0 0 360 96" class="mt-3 w-full">
+                    <defs>
+                      <linearGradient id="voteAGrad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0" stop-color="rgba(0,242,254,0.85)" />
+                        <stop offset="1" stop-color="rgba(0,242,254,0.25)" />
+                      </linearGradient>
+                      <linearGradient id="voteBGrad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0" stop-color="rgba(255,0,127,0.85)" />
+                        <stop offset="1" stop-color="rgba(255,0,127,0.25)" />
+                      </linearGradient>
+                    </defs>
+
+                    <rect x="0" y="14" width="360" height="18" rx="9" fill="rgba(255,255,255,0.08)"></rect>
+                    <rect id="barA" x="0" y="14" width="0" height="18" rx="9" fill="url(#voteAGrad)"></rect>
+                    <text id="labelA" x="0" y="10" fill="rgba(226,232,240,0.75)" font-size="11">A 0</text>
+
+                    <rect x="0" y="56" width="360" height="18" rx="9" fill="rgba(255,255,255,0.08)"></rect>
+                    <rect id="barB" x="0" y="56" width="0" height="18" rx="9" fill="url(#voteBGrad)"></rect>
+                    <text id="labelB" x="0" y="52" fill="rgba(226,232,240,0.75)" font-size="11">B 0</text>
+                  </svg>
+                  <div class="mt-2 text-[11px] leading-relaxed text-slate-500">
+                    Firebase path: <span class="text-slate-300">/votes/episode_2/</span>. Configure by setting
+                    <span class="text-slate-300">window.FILMVERSE_FIREBASE_CONFIG</span>.
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="mt-8 text-center text-[11px] text-slate-500">
+        FilmVerse prototype — drop MP4s into <span class="text-slate-300">assets/</span> and refresh.
+      </footer>
+    </div>
+
+    <script>
+      const storyGraph = {
+        root: {
+          id: "root",
+          title: "The Encounter",
+          segments: [{ url: "assets/cold_open_45s.mp4" }],
+          choices: [
+            { text: "Open the encrypted code", nextNode: "branch_a" },
+            { text: "Shut down the laptop immediately", nextNode: "branch_b" }
+          ]
+        },
+        branch_a: {
+          id: "branch_a",
+          title: "The Hack",
+          segments: [{ url: "assets/open_code_20s.mp4" }],
+          choices: []
+        },
+        branch_b: {
+          id: "branch_b",
+          title: "The Escape",
+          segments: [{ url: "assets/shut_laptop_20s.mp4" }],
+          choices: []
+        }
+      };
+
+      const defaultStoryGraph = JSON.parse(JSON.stringify(storyGraph));
+
+      const PlayerState = Object.freeze({
+        INIT_LOAD: "INIT_LOAD",
+        MAIN_PLAYING: "MAIN_PLAYING",
+        CHOICE_SCREEN: "CHOICE_SCREEN",
+        BRANCH_ROUTING: "BRANCH_ROUTING",
+        END_STATE: "END_STATE"
+      });
+
+      const FILMVERSE_STORAGE_KEY = "filmverse_demo_state_v1";
+
+      const dom = {
+        uiState: document.getElementById("uiState"),
+        uiNode: document.getElementById("uiNode"),
+        loadingPane: document.getElementById("loadingPane"),
+        playerPane: document.getElementById("playerPane"),
+        video: document.getElementById("mainVideo"),
+        nodeTitle: document.getElementById("nodeTitle"),
+        nodeSubtitle: document.getElementById("nodeSubtitle"),
+        preloadStatus: document.getElementById("preloadStatus"),
+        choiceOverlay: document.getElementById("choiceOverlay"),
+        choiceA: document.getElementById("choiceA"),
+        choiceB: document.getElementById("choiceB"),
+        choiceAText: document.getElementById("choiceAText"),
+        choiceBText: document.getElementById("choiceBText"),
+        countdownSeconds: document.getElementById("countdownSeconds"),
+        countdownBar: document.getElementById("countdownBar"),
+        countdownBarLabel: document.getElementById("countdownBarLabel"),
+        endOverlay: document.getElementById("endOverlay"),
+        btnReplayRoot: document.getElementById("btnReplayRoot"),
+        btnOpenRemix: document.getElementById("btnOpenRemix"),
+        remixSection: document.getElementById("remixSection"),
+        btnCloseRemix: document.getElementById("btnCloseRemix"),
+        remixLeftSelect: document.getElementById("remixLeftSelect"),
+        remixRightSelect: document.getElementById("remixRightSelect"),
+        remixLeftVideo: document.getElementById("remixLeftVideo"),
+        remixRightVideo: document.getElementById("remixRightVideo"),
+        mapEdges: document.getElementById("mapEdges"),
+        mapNodes: document.getElementById("mapNodes"),
+        pathLog: document.getElementById("pathLog"),
+        voteBtnA: document.getElementById("voteBtnA"),
+        voteBtnB: document.getElementById("voteBtnB"),
+        voteMode: document.getElementById("voteMode"),
+        barA: document.getElementById("barA"),
+        barB: document.getElementById("barB"),
+        labelA: document.getElementById("labelA"),
+        labelB: document.getElementById("labelB"),
+        genNodeSelect: document.getElementById("genNodeSelect"),
+        genModeSelect: document.getElementById("genModeSelect"),
+        genSegmentIndex: document.getElementById("genSegmentIndex"),
+        genAspectSelect: document.getElementById("genAspectSelect"),
+        genDurationSelect: document.getElementById("genDurationSelect"),
+        genQualitySelect: document.getElementById("genQualitySelect"),
+        genServiceUrl: document.getElementById("genServiceUrl"),
+        genPrompt: document.getElementById("genPrompt"),
+        genBtn: document.getElementById("genBtn"),
+        genAttachPlayBtn: document.getElementById("genAttachPlayBtn"),
+        genResetBtn: document.getElementById("genResetBtn"),
+        genStatus: document.getElementById("genStatus")
+      };
+
+      const mapLayout = {
+        root: { x: 210, y: 55 },
+        branch_a: { x: 120, y: 175 },
+        branch_b: { x: 300, y: 175 }
+      };
+
+      const edges = [
+        ["root", "branch_a"],
+        ["root", "branch_b"]
+      ];
+
+      const app = {
+        state: PlayerState.INIT_LOAD,
+        activeNodeId: "root",
+        activeSegmentIndex: 0,
+        visited: new Set(["root"]),
+        path: ["root"],
+        segmentAdvanceLocked: false,
+        countdown: {
+          active: false,
+          secondsLeft: 0,
+          totalSeconds: 8,
+          timerId: null,
+          autoPickIndex: 0
+        },
+        preloaded: new Set(),
+        unlockRemix: false,
+        lastGenerated: null
+      };
+
+      function loadDemoState() {
+        try {
+          const raw = window.localStorage.getItem(FILMVERSE_STORAGE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== "object") return null;
+          if (parsed.v !== 1) return null;
+          return parsed;
+        } catch {
+          return null;
+        }
+      }
+
+      function saveDemoState() {
+        try {
+          const graph = {};
+          Object.keys(storyGraph).forEach((nodeId) => {
+            const node = storyGraph[nodeId];
+            const segs = normalizeSegments(node)
+              .map((seg) => (seg && typeof seg.url === "string" ? { url: seg.url } : null))
+              .filter(Boolean);
+            graph[nodeId] = { segments: segs };
+          });
+
+          const payload = {
+            v: 1,
+            savedAt: Date.now(),
+            storyGraph: graph,
+            player: { activeNodeId: app.activeNodeId, activeSegmentIndex: app.activeSegmentIndex },
+            progress: { visited: Array.from(app.visited), path: app.path.slice() },
+            votes: { A: Number(vote?.state?.A) || 0, B: Number(vote?.state?.B) || 0 }
+          };
+
+          window.localStorage.setItem(FILMVERSE_STORAGE_KEY, JSON.stringify(payload));
+        } catch {}
+      }
+
+      function applyDemoState(state) {
+        if (!state || typeof state !== "object") return;
+
+        const graph = state.storyGraph;
+        if (graph && typeof graph === "object") {
+          Object.keys(graph).forEach((nodeId) => {
+            if (!storyGraph[nodeId]) return;
+            const node = graph[nodeId];
+            if (!node || typeof node !== "object") return;
+            if (!Array.isArray(node.segments)) return;
+            const segs = node.segments
+              .map((seg) => {
+                if (!seg || typeof seg !== "object") return null;
+                if (typeof seg.url !== "string") return null;
+                return { url: seg.url };
+              })
+              .filter(Boolean);
+            if (!segs.length) return;
+            storyGraph[nodeId].segments = segs;
+          });
+        }
+
+        const player = state.player;
+        if (player && typeof player === "object") {
+          if (typeof player.activeNodeId === "string" && storyGraph[player.activeNodeId]) {
+            app.activeNodeId = player.activeNodeId;
+          }
+          if (typeof player.activeSegmentIndex === "number" && Number.isFinite(player.activeSegmentIndex)) {
+            app.activeSegmentIndex = Math.max(0, Math.floor(player.activeSegmentIndex));
+          }
+        }
+
+        const progress = state.progress;
+        if (progress && typeof progress === "object") {
+          if (Array.isArray(progress.visited)) {
+            const visited = progress.visited.filter((id) => typeof id === "string" && storyGraph[id]);
+            if (visited.length) app.visited = new Set(visited);
+          }
+          if (Array.isArray(progress.path)) {
+            const path = progress.path.filter((id) => typeof id === "string" && storyGraph[id]);
+            if (path.length) app.path = path.slice();
+          }
+        }
+
+        if (!app.visited.has("root")) app.visited.add("root");
+        if (!app.path.length) app.path = ["root"];
+        else if (app.path[0] !== "root") {
+          const withoutRoot = app.path.filter((id) => id !== "root");
+          app.path = ["root", ...withoutRoot];
+        }
+
+        if (!storyGraph[app.activeNodeId]) app.activeNodeId = "root";
+        const node = storyGraph[app.activeNodeId];
+        const segCount = normalizeSegments(node).length;
+        if (!segCount) app.activeSegmentIndex = 0;
+        else app.activeSegmentIndex = Math.max(0, Math.min(app.activeSegmentIndex, segCount - 1));
+
+        const votes = state.votes;
+        if (votes && typeof votes === "object") {
+          const A = Number(votes.A);
+          const B = Number(votes.B);
+          if (Number.isFinite(A) && Number.isFinite(B)) {
+            vote.state = { A: Math.max(0, A), B: Math.max(0, B) };
+          }
+        }
+      }
+
+      function resetDemoState() {
+        window.localStorage.removeItem(FILMVERSE_STORAGE_KEY);
+        window.localStorage.removeItem("filmverse_votes_episode2");
+      }
+
+      function setUiState(state) {
+        dom.uiState.textContent = state;
+      }
+
+      function setUiNode(nodeId) {
+        dom.uiNode.textContent = nodeId;
+      }
+
+      function getNode(nodeId) {
+        const node = storyGraph[nodeId];
+        if (!node) throw new Error(`Unknown node: ${nodeId}`);
+        return node;
+      }
+
+      function normalizeSegments(node) {
+        if (Array.isArray(node.segments) && node.segments.length) return node.segments;
+        if (node.videoUrl) return [{ url: node.videoUrl }];
+        return [];
+      }
+
+      function getNodeSegmentCount(nodeId) {
+        const node = getNode(nodeId);
+        return normalizeSegments(node).length;
+      }
+
+      function getNodeSegmentUrl(nodeId, segmentIndex) {
+        const node = getNode(nodeId);
+        const segs = normalizeSegments(node);
+        const seg = segs[Math.max(0, Math.min(segmentIndex || 0, segs.length - 1))];
+        return seg?.url || "";
+      }
+
+      function transition(nextState, payload) {
+        app.state = nextState;
+        setUiState(nextState);
+        render();
+        enterState(nextState, payload);
+      }
+
+      function render() {
+        setUiNode(app.activeNodeId);
+        dom.pathLog.textContent = app.path.map((id) => getNode(id).title).join(" → ");
+        renderMap();
+      }
+
+      function renderMap() {
+        dom.mapEdges.replaceChildren();
+        dom.mapNodes.replaceChildren();
+
+        for (const [from, to] of edges) {
+          const a = mapLayout[from];
+          const b = mapLayout[to];
+          const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          const midX = (a.x + b.x) / 2;
+          const d = `M ${a.x} ${a.y} Q ${midX} ${a.y + 45} ${b.x} ${b.y}`;
+          line.setAttribute("d", d);
+          line.setAttribute("fill", "none");
+          line.setAttribute("stroke", "url(#edgeGrad)");
+          line.setAttribute("stroke-width", "2");
+          line.setAttribute("opacity", "0.7");
+          dom.mapEdges.appendChild(line);
+        }
+
+        Object.keys(mapLayout).forEach((nodeId) => {
+          const { x, y } = mapLayout[nodeId];
+          const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+          group.classList.add("map-node");
+
+          const isActive = nodeId === app.activeNodeId;
+          const isVisited = app.visited.has(nodeId);
+          if (isActive) group.classList.add("map-node--active");
+          else if (isVisited) group.classList.add("map-node--visited");
+          else group.classList.add("map-node--unvisited");
+
+          const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          circle.setAttribute("cx", `${x}`);
+          circle.setAttribute("cy", `${y}`);
+          circle.setAttribute("r", "15");
+          circle.setAttribute("fill", isActive ? "rgba(255,0,127,0.7)" : "rgba(0,242,254,0.55)");
+          circle.setAttribute("stroke", "rgba(255,255,255,0.18)");
+          circle.setAttribute("stroke-width", "1");
+
+          const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          label.setAttribute("x", `${x}`);
+          label.setAttribute("y", `${y + 38}`);
+          label.setAttribute("text-anchor", "middle");
+          label.setAttribute("fill", "rgba(226,232,240,0.8)");
+          label.setAttribute("font-size", "11");
+          label.textContent = getNode(nodeId).title;
+
+          group.appendChild(circle);
+          group.appendChild(label);
+          dom.mapNodes.appendChild(group);
+        });
+      }
+
+      function showChoiceOverlay(show) {
+        if (show) {
+          dom.choiceOverlay.classList.remove("pointer-events-none");
+          dom.choiceOverlay.style.opacity = "1";
+        } else {
+          dom.choiceOverlay.classList.add("pointer-events-none");
+          dom.choiceOverlay.style.opacity = "0";
+        }
+      }
+
+      function showEndOverlay(show) {
+        if (show) {
+          dom.endOverlay.classList.remove("hidden");
+          dom.endOverlay.classList.add("flex");
+        } else {
+          dom.endOverlay.classList.add("hidden");
+          dom.endOverlay.classList.remove("flex");
+        }
+      }
+
+      function setPlayerVisible(visible) {
+        dom.loadingPane.classList.toggle("hidden", visible);
+        dom.playerPane.classList.toggle("hidden", !visible);
+      }
+
+      async function crossfadeSwap(videoUrl) {
+        dom.video.style.opacity = "0";
+        dom.video.style.filter = "saturate(0.7)";
+        await waitMs(220);
+        dom.video.src = videoUrl;
+        dom.video.load();
+        await waitForEvent(dom.video, "loadeddata", 3500).catch(() => null);
+        dom.video.style.opacity = "1";
+        dom.video.style.filter = "saturate(1)";
+      }
+
+      function waitMs(ms) {
+        return new Promise((resolve) => window.setTimeout(resolve, ms));
+      }
+
+      function waitForEvent(target, eventName, timeoutMs) {
+        return new Promise((resolve, reject) => {
+          let done = false;
+          const onDone = (value, isError) => {
+            if (done) return;
+            done = true;
+            target.removeEventListener(eventName, onEvent);
+            window.clearTimeout(timer);
+            if (isError) reject(value);
+            else resolve(value);
+          };
+          const onEvent = (evt) => onDone(evt, false);
+          const timer = window.setTimeout(() => onDone(new Error("timeout"), true), timeoutMs);
+          target.addEventListener(eventName, onEvent, { once: true });
+        });
+      }
+
+      function beginCountdown(node) {
+        stopCountdown();
+        app.countdown.active = true;
+        app.countdown.secondsLeft = app.countdown.totalSeconds;
+        app.countdown.autoPickIndex = 0;
+
+        dom.countdownSeconds.textContent = `${app.countdown.secondsLeft}`;
+        dom.countdownBar.style.width = "100%";
+        dom.countdownBarLabel.textContent = "A";
+
+        app.countdown.timerId = window.setInterval(() => {
+          if (!app.countdown.active) return;
+          app.countdown.secondsLeft -= 1;
+          const ratio = Math.max(app.countdown.secondsLeft, 0) / app.countdown.totalSeconds;
+          dom.countdownSeconds.textContent = `${Math.max(app.countdown.secondsLeft, 0)}`;
+          dom.countdownBar.style.width = `${Math.max(2, ratio * 100)}%`;
+
+          if (app.countdown.secondsLeft <= Math.floor(app.countdown.totalSeconds / 2)) {
+            app.countdown.autoPickIndex = 1;
+            dom.countdownBarLabel.textContent = "B";
+          }
+
+          if (app.countdown.secondsLeft <= 0) {
+            const choice = node.choices[app.countdown.autoPickIndex] || node.choices[0];
+            if (choice) routeTo(choice.nextNode);
+          }
+        }, 1000);
+      }
+
+      function stopCountdown() {
+        app.countdown.active = false;
+        if (app.countdown.timerId) {
+          window.clearInterval(app.countdown.timerId);
+          app.countdown.timerId = null;
+        }
+      }
+
+      async function routeTo(nodeId) {
+        stopCountdown();
+        showChoiceOverlay(false);
+        transition(PlayerState.BRANCH_ROUTING, { nodeId, segmentIndex: 0 });
+      }
+
+      function isTerminalNode(node) {
+        return !node.choices || node.choices.length === 0;
+      }
+
+      async function enterState(state, payload) {
+        if (state === PlayerState.INIT_LOAD) {
+          setPlayerVisible(false);
+          showChoiceOverlay(false);
+          showEndOverlay(false);
+          dom.preloadStatus.textContent = "Preloading branches…";
+          await waitMs(420);
+          setPlayerVisible(true);
+          const nodeId = payload?.nodeId ?? app.activeNodeId ?? "root";
+          const segmentIndex =
+            typeof payload?.segmentIndex === "number" && Number.isFinite(payload.segmentIndex)
+              ? payload.segmentIndex
+              : app.activeSegmentIndex;
+          transition(PlayerState.MAIN_PLAYING, { nodeId, segmentIndex });
+          return;
+        }
+
+        if (state === PlayerState.MAIN_PLAYING) {
+          showChoiceOverlay(false);
+          showEndOverlay(false);
+          const nodeId = payload?.nodeId ?? app.activeNodeId;
+          const node = getNode(nodeId);
+          const isSameNode = nodeId === app.activeNodeId;
+          const nextSegmentIndex =
+            typeof payload?.segmentIndex === "number" && Number.isFinite(payload.segmentIndex)
+              ? payload.segmentIndex
+              : isSameNode
+                ? app.activeSegmentIndex
+                : 0;
+
+          app.activeNodeId = nodeId;
+          app.activeSegmentIndex = Math.max(0, nextSegmentIndex);
+          app.segmentAdvanceLocked = false;
+          app.visited.add(nodeId);
+          if (!isSameNode && app.path[app.path.length - 1] !== nodeId) app.path.push(nodeId);
+          render();
+          saveDemoState();
+
+          dom.nodeTitle.textContent = node.title;
+          dom.choiceAText.textContent = node.choices?.[0]?.text ?? "—";
+          dom.choiceBText.textContent = node.choices?.[1]?.text ?? "—";
+
+          const segCount = getNodeSegmentCount(nodeId);
+          const videoUrl = getNodeSegmentUrl(nodeId, app.activeSegmentIndex);
+          dom.preloadStatus.textContent = `Segment ${Math.min(app.activeSegmentIndex + 1, segCount)}/${Math.max(1, segCount)}…`;
+
+          await crossfadeSwap(videoUrl);
+
+          dom.video.muted = false;
+          dom.video.controls = false;
+          dom.video.currentTime = 0;
+          await dom.video.play().catch(() => null);
+
+          warmPreload(node, nodeId);
+          return;
+        }
+
+        if (state === PlayerState.CHOICE_SCREEN) {
+          const node = getNode(app.activeNodeId);
+          if (isTerminalNode(node)) {
+            transition(PlayerState.END_STATE);
+            return;
+          }
+
+          dom.video.pause();
+          dom.choiceAText.textContent = node.choices[0].text;
+          dom.choiceBText.textContent = node.choices[1].text;
+          showChoiceOverlay(true);
+          beginCountdown(node);
+          return;
+        }
+
+        if (state === PlayerState.BRANCH_ROUTING) {
+          const nextId = payload?.nodeId;
+          if (!nextId) return;
+          const nextSegmentIndex = typeof payload?.segmentIndex === "number" ? payload.segmentIndex : 0;
+          showEndOverlay(false);
+          showChoiceOverlay(false);
+          dom.preloadStatus.textContent = "Switching timeline…";
+          await waitMs(80);
+          transition(PlayerState.MAIN_PLAYING, { nodeId: nextId, segmentIndex: nextSegmentIndex });
+          return;
+        }
+
+        if (state === PlayerState.END_STATE) {
+          stopCountdown();
+          showChoiceOverlay(false);
+          showEndOverlay(true);
+          dom.video.pause();
+          app.unlockRemix = true;
+          dom.preloadStatus.textContent = "Terminal node reached.";
+          return;
+        }
+      }
+
+      function canAdvanceSegment() {
+        const count = getNodeSegmentCount(app.activeNodeId);
+        return app.activeSegmentIndex + 1 < count;
+      }
+
+      function advanceToNextSegment() {
+        if (app.segmentAdvanceLocked) return;
+        app.segmentAdvanceLocked = true;
+        transition(PlayerState.MAIN_PLAYING, {
+          nodeId: app.activeNodeId,
+          segmentIndex: app.activeSegmentIndex + 1
+        });
+      }
+
+      function onMainSegmentEnd() {
+        if (app.state !== PlayerState.MAIN_PLAYING) return;
+        if (canAdvanceSegment()) {
+          advanceToNextSegment();
+          return;
+        }
+        transition(PlayerState.CHOICE_SCREEN);
+      }
+
+      function warmPreload(node, nodeId) {
+        const urls = [];
+
+        const nextSegUrl = getNodeSegmentUrl(nodeId, app.activeSegmentIndex + 1);
+        if (nextSegUrl) urls.push(nextSegUrl);
+
+        const nextChoices = node.choices || [];
+        for (const c of nextChoices) {
+          const firstBranchUrl = getNodeSegmentUrl(c.nextNode, 0);
+          if (firstBranchUrl) urls.push(firstBranchUrl);
+        }
+
+        if (!urls.length) return;
+
+        const unique = Array.from(new Set(urls));
+        const preloadPromises = unique.map((url) => preloadVideoWarm(url));
+
+        Promise.allSettled(preloadPromises).then(() => {
+          dom.preloadStatus.textContent = "Warm cache ready.";
+        });
+      }
+
+      async function preloadVideoWarm(videoUrl) {
+        if (app.preloaded.has(videoUrl)) return;
+        app.preloaded.add(videoUrl);
+
+        const hiddenVideo = document.createElement("video");
+        hiddenVideo.muted = true;
+        hiddenVideo.playsInline = true;
+        hiddenVideo.preload = "auto";
+        hiddenVideo.src = videoUrl;
+        hiddenVideo.style.position = "absolute";
+        hiddenVideo.style.width = "1px";
+        hiddenVideo.style.height = "1px";
+        hiddenVideo.style.opacity = "0";
+        hiddenVideo.style.pointerEvents = "none";
+        document.body.appendChild(hiddenVideo);
+        hiddenVideo.load();
+
+        try {
+          await fetch(videoUrl, { headers: { Range: "bytes=0-2621440" }, cache: "force-cache" });
+        } catch {
+          try {
+            await fetch(videoUrl, { cache: "force-cache" });
+          } catch {
+            /* ignore */
+          }
+        }
+
+        window.setTimeout(() => hiddenVideo.remove(), 15000);
+      }
+
+      function initControls() {
+        dom.choiceA.addEventListener("click", () => {
+          const node = getNode(app.activeNodeId);
+          routeTo(node.choices[0].nextNode);
+        });
+
+        dom.choiceB.addEventListener("click", () => {
+          const node = getNode(app.activeNodeId);
+          routeTo(node.choices[1].nextNode);
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if (app.state === PlayerState.CHOICE_SCREEN) {
+            if (e.key === "1") dom.choiceA.click();
+            if (e.key === "2") dom.choiceB.click();
+          }
+        });
+
+        dom.video.addEventListener("timeupdate", () => {
+          if (app.state !== PlayerState.MAIN_PLAYING) return;
+          if (app.segmentAdvanceLocked) return;
+          const remaining = dom.video.duration - dom.video.currentTime;
+          if (!Number.isFinite(remaining)) return;
+          if (remaining <= 0.75) onMainSegmentEnd();
+        });
+
+        dom.video.addEventListener("ended", () => {
+          onMainSegmentEnd();
+        });
+
+        dom.btnReplayRoot.addEventListener("click", () => {
+          app.path = ["root"];
+          app.visited = new Set(["root"]);
+          saveDemoState();
+          transition(PlayerState.MAIN_PLAYING, { nodeId: "root", segmentIndex: 0 });
+        });
+
+        dom.btnOpenRemix.addEventListener("click", () => openRemix(true));
+        dom.btnCloseRemix.addEventListener("click", () => openRemix(false));
+      }
+
+      function openRemix(show) {
+        if (!app.unlockRemix) return;
+        dom.remixSection.classList.toggle("hidden", !show);
+        if (show) {
+          dom.remixSection.scrollIntoView({ behavior: "smooth", block: "start" });
+          renderRemixOptions();
+        }
+      }
+
+      function renderRemixOptions() {
+        const options = Object.keys(storyGraph).map((id) => ({ id, title: getNode(id).title }));
+        const renderSelect = (select, currentId) => {
+          select.replaceChildren();
+          options.forEach((opt) => {
+            const el = document.createElement("option");
+            el.value = opt.id;
+            el.textContent = `${opt.title}`;
+            if (opt.id === currentId) el.selected = true;
+            select.appendChild(el);
+          });
+        };
+
+        const leftId = dom.remixLeftSelect.value || "branch_a";
+        const rightId = dom.remixRightSelect.value || "branch_b";
+        renderSelect(dom.remixLeftSelect, leftId);
+        renderSelect(dom.remixRightSelect, rightId);
+
+        const attachPlaylist = (videoEl, id) => {
+          const segs = normalizeSegments(getNode(id)).map((s) => s.url).filter(Boolean);
+          let idx = 0;
+          videoEl.onended = () => {
+            idx += 1;
+            if (idx >= segs.length) return;
+            videoEl.src = segs[idx];
+            videoEl.load();
+            videoEl.play().catch(() => null);
+          };
+          videoEl.src = segs[0] || "";
+          videoEl.load();
+        };
+
+        const updateRemix = () => {
+          attachPlaylist(dom.remixLeftVideo, dom.remixLeftSelect.value);
+          attachPlaylist(dom.remixRightVideo, dom.remixRightSelect.value);
+        };
+
+        dom.remixLeftSelect.onchange = updateRemix;
+        dom.remixRightSelect.onchange = updateRemix;
+        updateRemix();
+      }
+
+      function initGenerator() {
+        const nodeIds = Object.keys(storyGraph);
+        dom.genNodeSelect.replaceChildren();
+        nodeIds.forEach((id) => {
+          const opt = document.createElement("option");
+          opt.value = id;
+          opt.textContent = `${getNode(id).title}`;
+          dom.genNodeSelect.appendChild(opt);
+        });
+
+        dom.genDurationSelect.replaceChildren();
+        for (let i = 1; i <= 15; i += 1) {
+          const opt = document.createElement("option");
+          opt.value = String(i);
+          opt.textContent = `${i}s`;
+          if (i === 12) opt.selected = true;
+          dom.genDurationSelect.appendChild(opt);
+        }
+
+        const refreshSegmentIndexes = () => {
+          const id = dom.genNodeSelect.value || "root";
+          const count = getNodeSegmentCount(id);
+          dom.genSegmentIndex.replaceChildren();
+          const max = Math.max(1, count);
+          for (let i = 0; i < max; i += 1) {
+            const opt = document.createElement("option");
+            opt.value = String(i);
+            opt.textContent = `Segment ${i + 1}`;
+            dom.genSegmentIndex.appendChild(opt);
+          }
+        };
+
+        const refreshMode = () => {
+          const mode = dom.genModeSelect.value;
+          dom.genSegmentIndex.disabled = mode !== "replace";
+        };
+
+        const setStatus = (txt) => {
+          dom.genStatus.textContent = txt;
+        };
+
+        const resetFullDemo = () => {
+          const ok = window.confirm("Reset Demo? Ini akan menghapus state dan votes FilmVerse.");
+          if (!ok) return;
+
+          resetDemoState();
+
+          Object.keys(defaultStoryGraph).forEach((nodeId) => {
+            if (!storyGraph[nodeId]) return;
+            const segs = defaultStoryGraph[nodeId]?.segments;
+            if (!Array.isArray(segs)) return;
+            storyGraph[nodeId].segments = segs
+              .map((seg) => (seg && typeof seg.url === "string" ? { url: seg.url } : null))
+              .filter(Boolean);
+          });
+
+          stopCountdown();
+          showChoiceOverlay(false);
+          showEndOverlay(false);
+          dom.video.pause();
+
+          app.activeNodeId = "root";
+          app.activeSegmentIndex = 0;
+          app.visited = new Set(["root"]);
+          app.path = ["root"];
+          app.segmentAdvanceLocked = false;
+          app.countdown.active = false;
+          app.countdown.secondsLeft = 0;
+          app.countdown.autoPickIndex = 0;
+          if (app.countdown.timerId) {
+            window.clearInterval(app.countdown.timerId);
+            app.countdown.timerId = null;
+          }
+          app.preloaded = new Set();
+          app.unlockRemix = false;
+          app.lastGenerated = null;
+          dom.remixSection.classList.add("hidden");
+
+          vote.state = { A: 0, B: 0 };
+          setMockVotes(vote.state);
+          renderVoteChart(vote.state);
+
+          refreshSegmentIndexes();
+          refreshMode();
+          setStatus("Idle.");
+
+          transition(PlayerState.INIT_LOAD, { nodeId: "root", segmentIndex: 0 });
+        };
+
+        const pollJob = async (serviceUrl, jobId) => {
+          for (;;) {
+            const res = await fetch(`${serviceUrl}/api/jobs/${encodeURIComponent(jobId)}`);
+            const data = await res.json();
+            if (data.status === "done") return data;
+            if (data.status === "error") throw new Error(data.error || "Generation failed.");
+            await waitMs(2000);
+          }
+        };
+
+        const attachSegment = (nodeId, mode, segIndex, relUrl) => {
+          const node = getNode(nodeId);
+          node.segments = normalizeSegments(node).slice();
+
+          if (mode === "replace") {
+            const idx = Math.max(0, Number(segIndex) || 0);
+            while (node.segments.length <= idx) node.segments.push({ url: "" });
+            node.segments[idx] = { url: relUrl };
+            return idx;
+          }
+
+          node.segments.push({ url: relUrl });
+          return node.segments.length - 1;
+        };
+
+        const runGenerate = async (autoPlay) => {
+          const serviceUrl = (dom.genServiceUrl.value || "").trim() || "http://localhost:5174";
+          const nodeId = dom.genNodeSelect.value || "root";
+          const mode = dom.genModeSelect.value === "replace" ? "replace" : "append";
+          const segmentIndex = Number(dom.genSegmentIndex.value || "0");
+          const aspectRatio = dom.genAspectSelect.value || "16:9";
+          const duration = Number(dom.genDurationSelect.value || "12");
+          const quality = dom.genQualitySelect.value || "720p";
+          const prompt = (dom.genPrompt.value || "").trim();
+
+          if (!prompt) {
+            setStatus("Prompt is empty.");
+            return;
+          }
+
+          dom.genBtn.disabled = true;
+          dom.genAttachPlayBtn.disabled = true;
+          setStatus("Submitting job…");
+
+          try {
+            const res = await fetch(`${serviceUrl}/api/generate`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                prompt,
+                duration,
+                aspectRatio,
+                quality,
+                model: "v6",
+                nodeId,
+                mode,
+                segmentIndex
+              })
+            });
+
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Generate request failed.");
+
+            setStatus(`Generating… job ${data.jobId}`);
+            const finalData = await pollJob(serviceUrl, data.jobId);
+
+            const usedIndex = attachSegment(nodeId, mode, segmentIndex, finalData.targetRelUrl);
+            refreshSegmentIndexes();
+            setStatus(`Saved: ${finalData.targetRelUrl}`);
+            saveDemoState();
+
+            app.lastGenerated = { nodeId, segmentIndex: usedIndex, url: finalData.targetRelUrl };
+
+            if (autoPlay) {
+              transition(PlayerState.MAIN_PLAYING, { nodeId, segmentIndex: usedIndex });
+            }
+
+            if (!dom.remixSection.classList.contains("hidden")) renderRemixOptions();
+          } catch (e) {
+            setStatus(e instanceof Error ? e.message : String(e));
+          } finally {
+            dom.genBtn.disabled = false;
+            dom.genAttachPlayBtn.disabled = false;
+          }
+        };
+
+        dom.genNodeSelect.onchange = () => {
+          refreshSegmentIndexes();
+          refreshMode();
+        };
+        dom.genModeSelect.onchange = refreshMode;
+        dom.genBtn.addEventListener("click", () => runGenerate(false));
+        dom.genAttachPlayBtn.addEventListener("click", () => runGenerate(true));
+        dom.genResetBtn.addEventListener("click", resetFullDemo);
+
+        refreshSegmentIndexes();
+        refreshMode();
+        setStatus("Idle.");
+      }
+
+      const vote = {
+        mode: "mock",
+        state: { A: 0, B: 0 }
+      };
+
+      function getMockVotes() {
+        const raw = window.localStorage.getItem("filmverse_votes_episode2");
+        if (!raw) return { A: 12, B: 9 };
+        try {
+          const parsed = JSON.parse(raw);
+          return { A: Number(parsed.A) || 0, B: Number(parsed.B) || 0 };
+        } catch {
+          return { A: 12, B: 9 };
+        }
+      }
+
+      function setMockVotes(next) {
+        window.localStorage.setItem("filmverse_votes_episode2", JSON.stringify(next));
+      }
+
+      function renderVoteChart(nextState) {
+        const A = Math.max(0, Number(nextState.A) || 0);
+        const B = Math.max(0, Number(nextState.B) || 0);
+        const total = Math.max(1, A + B);
+        const maxWidth = 360;
+        const widthA = Math.round((A / total) * maxWidth);
+        const widthB = Math.round((B / total) * maxWidth);
+
+        dom.barA.setAttribute("width", `${widthA}`);
+        dom.barB.setAttribute("width", `${widthB}`);
+        dom.labelA.textContent = `A ${A} (${Math.round((A / total) * 100)}%)`;
+        dom.labelB.textContent = `B ${B} (${Math.round((B / total) * 100)}%)`;
+      }
+
+      function animateVoteBars() {
+        dom.barA.style.transition = "width 420ms cubic-bezier(.2,.9,.2,1)";
+        dom.barB.style.transition = "width 420ms cubic-bezier(.2,.9,.2,1)";
+      }
+
+      async function initVoting(persistedState) {
+        animateVoteBars();
+
+        dom.voteBtnA.addEventListener("click", () => castVote("A"));
+        dom.voteBtnB.addEventListener("click", () => castVote("B"));
+
+        const persistedVotesRaw = persistedState?.votes;
+        const persistedVotes =
+          persistedVotesRaw && typeof persistedVotesRaw === "object"
+            ? { A: Number(persistedVotesRaw.A) || 0, B: Number(persistedVotesRaw.B) || 0 }
+            : null;
+
+        if (persistedVotes) {
+          vote.state = persistedVotes;
+          renderVoteChart(vote.state);
+        }
+
+        const config = window.FILMVERSE_FIREBASE_CONFIG;
+        if (!config) {
+          vote.mode = "mock";
+          dom.voteMode.textContent = "Mock mode";
+          vote.state = persistedVotes || getMockVotes();
+          if (persistedVotes) setMockVotes(vote.state);
+          renderVoteChart(vote.state);
+          startMockTicker();
+          return;
+        }
+
+        try {
+          const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+          const { getDatabase, ref, onValue, runTransaction } = await import(
+            "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js"
+          );
+
+          vote.mode = "firebase";
+          dom.voteMode.textContent = "Firebase live";
+
+          const firebaseApp = initializeApp(config);
+          const db = getDatabase(firebaseApp);
+          const votesRef = ref(db, "/votes/episode_2/");
+
+          onValue(votesRef, (snap) => {
+            const val = snap.val() || {};
+            vote.state = { A: Number(val.A) || 0, B: Number(val.B) || 0 };
+            renderVoteChart(vote.state);
+            saveDemoState();
+          });
+
+          vote.cast = async (key) => {
+            await runTransaction(votesRef, (current) => {
+              const next = current || { A: 0, B: 0 };
+              next[key] = (Number(next[key]) || 0) + 1;
+              return next;
+            });
+          };
+        } catch {
+          vote.mode = "mock";
+          dom.voteMode.textContent = "Mock mode (Firebase failed)";
+          vote.state = persistedVotes || getMockVotes();
+          if (persistedVotes) setMockVotes(vote.state);
+          renderVoteChart(vote.state);
+          startMockTicker();
+        }
+      }
+
+      function startMockTicker() {
+        window.setInterval(() => {
+          const current = getMockVotes();
+          const jitterA = Math.random() < 0.35 ? 1 : 0;
+          const jitterB = Math.random() < 0.25 ? 1 : 0;
+          const next = { A: current.A + jitterA, B: current.B + jitterB };
+          setMockVotes(next);
+          vote.state = next;
+          renderVoteChart(next);
+          saveDemoState();
+        }, 3200);
+      }
+
+      async function castVote(key) {
+        if (vote.mode === "firebase" && typeof vote.cast === "function") {
+          await vote.cast(key);
+          return;
+        }
+        const current = getMockVotes();
+        const next = { ...current, [key]: (Number(current[key]) || 0) + 1 };
+        setMockVotes(next);
+        vote.state = next;
+        renderVoteChart(next);
+        saveDemoState();
+      }
+
+      function init() {
+        initControls();
+        const persisted = loadDemoState();
+        applyDemoState(persisted);
+        initGenerator();
+        initVoting(persisted);
+        render();
+        transition(PlayerState.INIT_LOAD, { nodeId: app.activeNodeId, segmentIndex: app.activeSegmentIndex });
+      }
+
+      init();
+    </script>
+  </body>
+</html>
