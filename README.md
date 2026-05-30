@@ -24,7 +24,8 @@ FilmVerse adalah prototype “choose your own adventure” player di browser unt
 
 1) Siapkan 3 file MP4 dan taruh di folder `assets/`:
 
-- `assets/cold_open_45s.mp4`
+- `assets/cold_open_1st.mp4`
+- `assets/cold_open_2nd.mp4`
 - `assets/open_code_20s.mp4`
 - `assets/shut_laptop_20s.mp4`
 
@@ -93,4 +94,3 @@ Jika ingin voting realtime:
 - Video hasil generate tidak tampil:
   - Untuk pertama kali, pakai `Mode = Replace` dan pilih `Segment 1`.
   - Pastikan file MP4 bisa dibuka langsung lewat URL: `http://<vhost>/assets/generated/...mp4`.
-
